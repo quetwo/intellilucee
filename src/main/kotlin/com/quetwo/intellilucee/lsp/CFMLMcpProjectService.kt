@@ -2,7 +2,6 @@ package com.quetwo.intellilucee.lsp
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.PluginPathManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
@@ -24,93 +23,71 @@ class CFMLMcpProjectService(private val project: Project) : Disposable
     fun refresh()
     {
         val requestGeneration = generation.incrementAndGet()
-        val workspace = project.basePath?.let {
-            try
-            {
-                Path.of(it).toAbsolutePath().normalize()
-            }
-            catch (_: Exception)
-            {
-                null
-            }
-        } ?: return
         val settings = CFMLGlobalSettings.getInstance().state
-        val enabled = settings.exposeProjectViaMcp
         val releaseVersion = settings.lspReleaseVersion.trim().ifEmpty { CFMLLspReleaseProvider.LATEST }
 
         ApplicationManager.getApplication().executeOnPooledThread {
             try
             {
-                if (!isCurrent(requestGeneration, workspace, enabled, releaseVersion))
+                if (!isCurrent(requestGeneration, releaseVersion))
                 {
                     return@executeOnPooledThread
                 }
 
-                val executable = if (enabled) CFMLLspClientDescriptor.resolveLspExecutablePath(project) else null
-                if (!isCurrent(requestGeneration, workspace, enabled, releaseVersion))
+                val executable = try
+                {
+                    CFMLLspClientDescriptor.resolveLspExecutablePath(project)
+                }
+                catch (exception: Exception)
+                {
+                    LOG.warn("Failed to resolve the CFML MCP executable for ${project.name}", exception)
+                    null
+                }
+                if (!isCurrent(requestGeneration, releaseVersion))
                 {
                     return@executeOnPooledThread
                 }
 
-                updateConfiguration(workspace, executable, requestGeneration, enabled, releaseVersion)
+                updateConfiguration(executable, requestGeneration, releaseVersion)
             }
             catch (exception: Exception)
             {
-                LOG.warn("Failed to update project MCP configuration for ${project.name}", exception)
+                LOG.warn("Failed to update the MCP registry for ${project.name}", exception)
             }
         }
     }
 
-    private fun isCurrent(requestGeneration: Long, workspace: Path, enabled: Boolean, releaseVersion: String): Boolean
+    private fun isCurrent(requestGeneration: Long, releaseVersion: String): Boolean
     {
         if (project.isDisposed || generation.get() != requestGeneration)
         {
             return false
         }
 
-        val currentWorkspace = project.basePath?.let {
-            try
-            {
-                Path.of(it).toAbsolutePath().normalize()
-            }
-            catch (_: Exception)
-            {
-                null
-            }
-        }
         val settings = CFMLGlobalSettings.getInstance().state
-        return currentWorkspace == workspace &&
-            settings.exposeProjectViaMcp == enabled &&
-            settings.lspReleaseVersion.trim().ifEmpty { CFMLLspReleaseProvider.LATEST } == releaseVersion
+        return settings.lspReleaseVersion.trim().ifEmpty { CFMLLspReleaseProvider.LATEST } == releaseVersion
     }
 
     private fun updateConfiguration(
-        workspace: Path,
         executable: Path?,
         requestGeneration: Long,
-        enabled: Boolean,
         releaseVersion: String
     )
     {
-        val lspDirectory = PluginPathManager.getPluginHome("IntelliLucee").toPath().resolve("lsp").toAbsolutePath().normalize()
-        val configFile = workspace.resolve(".junie").resolve("mcp").resolve("mcp.json")
+        val configFile = Path.of(System.getProperty("user.home"))
+            .resolve(".jetbrains")
+            .resolve("mcp")
+            .resolve("mcp.json")
         synchronized(fileLocks.computeIfAbsent(configFile) { Any() })
         {
-            if (!isCurrent(requestGeneration, workspace, enabled, releaseVersion))
+            if (!isCurrent(requestGeneration, releaseVersion))
             {
                 return
             }
 
             val existingJson = if (Files.isRegularFile(configFile)) Files.readString(configFile) else null
-            val updatedJson = if (executable != null)
-            {
-                CFMLMcpConfiguration.upsert(existingJson, executable, workspace, lspDirectory)
-            }
-            else
-            {
-                CFMLMcpConfiguration.remove(existingJson, workspace, lspDirectory)
-            }
-            if (updatedJson != null && isCurrent(requestGeneration, workspace, enabled, releaseVersion))
+            val updatedJson = CFMLMcpConfiguration.upsert(existingJson, executable)
+            if (updatedJson != null && isCurrent(requestGeneration, releaseVersion))
             {
                 writeAtomically(configFile, updatedJson)
             }

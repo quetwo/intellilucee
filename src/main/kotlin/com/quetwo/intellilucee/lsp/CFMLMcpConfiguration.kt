@@ -8,51 +8,42 @@ import java.nio.file.Path
 
 internal object CFMLMcpConfiguration
 {
-    const val SERVER_NAME = "intellilucee-cfml"
+    const val LUCEE_SERVICES_SERVER_NAME = "Lucee-Services"
+    const val LUCEE_SERVICES_URL = "https://mcp.lucee-services.com/"
+    const val LUCEE_PROJECT_SERVER_NAME = "Lucee-Project"
 
     private val gson = GsonBuilder()
         .setPrettyPrinting()
         .disableHtmlEscaping()
         .create()
 
-    fun upsert(existingJson: String?, executable: Path, workspace: Path, lspDirectory: Path): String?
+    fun upsert(existingJson: String?, executable: Path?): String?
     {
         val root = parseRoot(existingJson) ?: return null
         val servers = getOrCreateServers(root) ?: return null
-        val existingServer = servers.get(SERVER_NAME)
-        if (existingServer != null && !isManagedServer(existingServer, workspace, lspDirectory))
+
+        var changed = false
+        val servicesServer = JsonObject().apply { addProperty("url", LUCEE_SERVICES_URL) }
+        if (servers.get(LUCEE_SERVICES_SERVER_NAME) != servicesServer)
         {
-            return null
+            servers.add(LUCEE_SERVICES_SERVER_NAME, servicesServer)
+            changed = true
         }
 
-        val server = existingServer?.asJsonObject ?: JsonObject()
-        val arguments = JsonArray().apply { add("mcp") }
-        if (server.get("command")?.asString == executable.toString() &&
-            server.get("args") == arguments &&
-            server.get("cwd")?.asString == workspace.toString())
+        if (executable != null)
         {
-            return null
+            val projectServer = JsonObject().apply {
+                addProperty("command", executable.toString())
+                add("args", JsonArray().apply { add("mcp") })
+            }
+            if (servers.get(LUCEE_PROJECT_SERVER_NAME) != projectServer)
+            {
+                servers.add(LUCEE_PROJECT_SERVER_NAME, projectServer)
+                changed = true
+            }
         }
 
-        server.addProperty("command", executable.toString())
-        server.add("args", arguments)
-        server.addProperty("cwd", workspace.toString())
-        servers.add(SERVER_NAME, server)
-        return serialize(root)
-    }
-
-    fun remove(existingJson: String?, workspace: Path, lspDirectory: Path): String?
-    {
-        val root = parseRoot(existingJson) ?: return null
-        val servers = root.get("mcpServers")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-        val existingServer = servers.get(SERVER_NAME) ?: return null
-        if (!isManagedServer(existingServer, workspace, lspDirectory))
-        {
-            return null
-        }
-
-        servers.remove(SERVER_NAME)
-        return serialize(root)
+        return if (changed) serialize(root) else null
     }
 
     private fun parseRoot(existingJson: String?): JsonObject?
@@ -81,32 +72,6 @@ internal object CFMLMcpConfiguration
         }
 
         return JsonObject().also { root.add("mcpServers", it) }
-    }
-
-    private fun isManagedServer(serverElement: com.google.gson.JsonElement, workspace: Path, lspDirectory: Path): Boolean
-    {
-        if (!serverElement.isJsonObject)
-        {
-            return false
-        }
-
-        val server = serverElement.asJsonObject
-        val command = server.get("command")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString ?: return false
-        val arguments = server.get("args")?.takeIf { it.isJsonArray }?.asJsonArray ?: return false
-        val workingDirectory = server.get("cwd")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString ?: return false
-        val executable = try
-        {
-            Path.of(command).toAbsolutePath().normalize()
-        }
-        catch (_: Exception)
-        {
-            return false
-        }
-        val normalizedLspDirectory = lspDirectory.toAbsolutePath().normalize()
-
-        return executable.startsWith(normalizedLspDirectory) &&
-            arguments.size() == 1 && arguments[0].isJsonPrimitive && arguments[0].asString == "mcp" &&
-            workingDirectory == workspace.toString()
     }
 
     private fun serialize(root: JsonObject): String = gson.toJson(root) + System.lineSeparator()

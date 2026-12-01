@@ -2,7 +2,13 @@
 
 # IntelliLucee Changelog
 
-## Unreleased
+## [Unreleased]
+
+### Changed
+
+- Automatically register the Lucee-Services and Lucee-Project MCP servers with JetBrains Air.
+
+## 0.9.5 - 2026-11-15
 
 ### Added
 - Added support for creating ORM and REST components via File Actions.

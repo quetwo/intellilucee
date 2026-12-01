@@ -42,13 +42,6 @@ class CFMLGlobalSettingsConfigurable : BoundSearchableConfigurable("Lucee CFML",
                         .bindSelected(settings.state::syntaxAndErrorHighlighting)
                 }
             }
-            group("MCP Server") {
-                row {
-                    checkBox("Expose project codebase via MCP server")
-                        .bindSelected(settings.state::exposeProjectViaMcp)
-                        .comment("Register the downloaded clif MCP server for Junie in this project's .junie/mcp/mcp.json.")
-                }
-            }
         }
     }
 }
