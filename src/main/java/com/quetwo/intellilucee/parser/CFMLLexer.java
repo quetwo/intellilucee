@@ -19,6 +19,10 @@ public class CFMLLexer extends LexerBase
     private static final int STATE_QUERY_FLAG = 4;
     private static final int STATE_CLOSE_TAG_FLAG = 8;
     private static final int STATE_CFQUERY_TAG_FLAG = 16;
+    public static final int STATE_TEMPLATE_MODE = 32;
+    private static final int STATE_SCRIPT_BODY_FLAG = 64;
+    private static final int STATE_HASH_EXPRESSION_FLAG = 128;
+    private static final int STATE_CFSCRIPT_TAG_FLAG = 256;
 
     private static final Map<String, IElementType> KEYWORDS = new HashMap<>();
     private static final Map<String, IElementType> TYPES = new HashMap<>();
@@ -140,10 +144,26 @@ public class CFMLLexer extends LexerBase
     private int tokenStart;
     private int tokenEnd;
     private int state = STATE_DEFAULT;
+    private int tokenState = STATE_DEFAULT;
+    private final boolean templateModeByDefault;
+    private boolean templateMode;
     private boolean insideCfqueryBody = false;
+    private boolean insideCfscriptBody = false;
+    private boolean insideHashExpression = false;
     private boolean isCloseTag = false;
     private boolean isCfqueryTag = false;
+    private boolean isCfscriptTag = false;
     private IElementType tokenType;
+
+    public CFMLLexer()
+    {
+        this(false);
+    }
+
+    public CFMLLexer(boolean templateMode)
+    {
+        this.templateModeByDefault = templateMode;
+    }
 
     @Override
     public void start(@NotNull CharSequence buffer, int startOffset, int endOffset, int initialState)
@@ -153,9 +173,13 @@ public class CFMLLexer extends LexerBase
         this.tokenStart = startOffset;
         this.tokenEnd = startOffset;
         this.state = initialState & 3;
+        this.templateMode = templateModeByDefault || (initialState & STATE_TEMPLATE_MODE) != 0;
         this.insideCfqueryBody = (initialState & STATE_QUERY_FLAG) != 0;
+        this.insideCfscriptBody = (initialState & STATE_SCRIPT_BODY_FLAG) != 0;
+        this.insideHashExpression = (initialState & STATE_HASH_EXPRESSION_FLAG) != 0;
         this.isCloseTag = (initialState & STATE_CLOSE_TAG_FLAG) != 0;
         this.isCfqueryTag = (initialState & STATE_CFQUERY_TAG_FLAG) != 0;
+        this.isCfscriptTag = (initialState & STATE_CFSCRIPT_TAG_FLAG) != 0;
         this.tokenType = null;
         advance();
     }
@@ -163,10 +187,19 @@ public class CFMLLexer extends LexerBase
     @Override
     public int getState()
     {
+        return tokenState;
+    }
+
+    private int currentState()
+    {
         int flags = state & 3;
         if (insideCfqueryBody) flags |= STATE_QUERY_FLAG;
+        if (insideCfscriptBody) flags |= STATE_SCRIPT_BODY_FLAG;
+        if (insideHashExpression) flags |= STATE_HASH_EXPRESSION_FLAG;
         if (isCloseTag) flags |= STATE_CLOSE_TAG_FLAG;
         if (isCfqueryTag) flags |= STATE_CFQUERY_TAG_FLAG;
+        if (isCfscriptTag) flags |= STATE_CFSCRIPT_TAG_FLAG;
+        if (templateMode) flags |= STATE_TEMPLATE_MODE;
         return flags;
     }
 
@@ -194,11 +227,13 @@ public class CFMLLexer extends LexerBase
         if (tokenEnd >= bufferEnd)
         {
             tokenStart = bufferEnd;
+            tokenState = currentState();
             tokenType = null;
             return;
         }
 
         tokenStart = tokenEnd;
+        tokenState = currentState();
         int i = tokenStart;
         char c = buffer.charAt(i);
 
@@ -272,8 +307,25 @@ public class CFMLLexer extends LexerBase
             return;
         }
 
+        // 3.1 Template text: leave quotes and code-like words alone outside tags and expressions
+        if (isTemplateTextContext())
+        {
+            while (i < bufferEnd && !isTemplateTextBoundary(i))
+            {
+                i++;
+            }
+            if (i > tokenStart)
+            {
+                tokenEnd = i;
+                tokenType = CFMLTokenTypes.TEXT;
+                return;
+            }
+        }
+
+        boolean isCodeContext = !templateMode || state != STATE_DEFAULT || insideCfqueryBody || insideCfscriptBody || insideHashExpression;
+
         // 4. Script block comment: /* ... */
-        if (c == '/' && i + 1 < bufferEnd && buffer.charAt(i + 1) == '*')
+        if (isCodeContext && c == '/' && i + 1 < bufferEnd && buffer.charAt(i + 1) == '*')
         {
             boolean isDoc = (i + 2 < bufferEnd && buffer.charAt(i + 2) == '*');
             i += 2;
@@ -296,7 +348,7 @@ public class CFMLLexer extends LexerBase
         }
 
         // 5. Script line comment: // ...
-        if (c == '/' && i + 1 < bufferEnd && buffer.charAt(i + 1) == '/')
+        if (isCodeContext && c == '/' && i + 1 < bufferEnd && buffer.charAt(i + 1) == '/')
         {
             i += 2;
             while (i < bufferEnd && buffer.charAt(i) != '\n' && buffer.charAt(i) != '\r')
@@ -312,7 +364,7 @@ public class CFMLLexer extends LexerBase
         if (insideCfqueryBody && state == STATE_DEFAULT && c == '-' && i + 1 < bufferEnd && buffer.charAt(i + 1) == '-')
         {
             i += 2;
-            while (i < bufferEnd && buffer.charAt(i) != '\n' && buffer.charAt(i) != '\r')
+            while (i < bufferEnd && buffer.charAt(i) != '\n' && buffer.charAt(i) != '\r' && !isCfqueryCloseTagAt(i))
             {
                 i++;
             }
@@ -322,7 +374,7 @@ public class CFMLLexer extends LexerBase
         }
 
         // 6. Strings: "..." or '...'
-        if (c == '"' || c == '\'')
+        if (isCodeContext && (c == '"' || c == '\''))
         {
             char quote = c;
             i++;
@@ -362,6 +414,10 @@ public class CFMLLexer extends LexerBase
             {
                 tokenEnd = i + 1;
                 tokenType = CFMLTokenTypes.HASH;
+                if (templateMode && state == STATE_DEFAULT && !insideCfqueryBody && !insideCfscriptBody)
+                {
+                    insideHashExpression = !insideHashExpression;
+                }
             }
             return;
         }
@@ -378,6 +434,7 @@ public class CFMLLexer extends LexerBase
                     state = STATE_AFTER_TAG_START;
                     isCloseTag = true;
                     isCfqueryTag = false;
+                    isCfscriptTag = false;
                     return;
                 }
             }
@@ -388,13 +445,14 @@ public class CFMLLexer extends LexerBase
                         (Character.isJavaIdentifierPart(buffer.charAt(tokenStart - 1)) ||
                          buffer.charAt(tokenStart - 1) == ')' ||
                          buffer.charAt(tokenStart - 1) == ']');
-                if (!isDirectlyPrecededByIdentifier)
+                if (isTemplateTextContext() || !isDirectlyPrecededByIdentifier)
                 {
                     tokenEnd = i + 1;
                     tokenType = CFMLTokenTypes.TAG_OPEN_START;
                     state = STATE_AFTER_TAG_START;
                     isCloseTag = false;
                     isCfqueryTag = false;
+                    isCfscriptTag = false;
                     return;
                 }
             }
@@ -410,8 +468,19 @@ public class CFMLLexer extends LexerBase
                 state = STATE_DEFAULT;
                 if (isCfqueryTag)
                 {
-                    insideCfqueryBody = false;
+                    if (isCloseTag)
+                    {
+                        insideCfqueryBody = false;
+                    }
                     isCfqueryTag = false;
+                }
+                if (isCfscriptTag)
+                {
+                    if (isCloseTag)
+                    {
+                        insideCfscriptBody = false;
+                    }
+                    isCfscriptTag = false;
                 }
                 isCloseTag = false;
                 return;
@@ -425,6 +494,11 @@ public class CFMLLexer extends LexerBase
                 {
                     insideCfqueryBody = !isCloseTag;
                     isCfqueryTag = false;
+                }
+                if (isCfscriptTag)
+                {
+                    insideCfscriptBody = !isCloseTag;
+                    isCfscriptTag = false;
                 }
                 isCloseTag = false;
                 return;
@@ -514,6 +588,10 @@ public class CFMLLexer extends LexerBase
                 if (tagName.equalsIgnoreCase("cfquery"))
                 {
                     isCfqueryTag = true;
+                }
+                if (tagName.equalsIgnoreCase("cfscript"))
+                {
+                    isCfscriptTag = true;
                 }
                 return;
             }
@@ -756,6 +834,70 @@ public class CFMLLexer extends LexerBase
         // 13. Fallback character / text
         tokenEnd = tokenStart + 1;
         tokenType = CFMLTokenTypes.TEXT;
+    }
+
+    private boolean isTemplateTextContext()
+    {
+        return templateMode && state == STATE_DEFAULT && !insideCfqueryBody && !insideCfscriptBody && !insideHashExpression;
+    }
+
+    private boolean isTemplateTextBoundary(int offset)
+    {
+        char c = buffer.charAt(offset);
+        if (c == '#')
+        {
+            return true;
+        }
+        if (c != '<' || offset + 1 >= bufferEnd)
+        {
+            return false;
+        }
+        if (buffer.charAt(offset + 1) == '!' && offset + 3 < bufferEnd && buffer.charAt(offset + 2) == '-' && buffer.charAt(offset + 3) == '-')
+        {
+            return true;
+        }
+        return isTagStartAt(offset);
+    }
+
+    private boolean isTagStartAt(int offset)
+    {
+        if (offset + 1 >= bufferEnd || buffer.charAt(offset) != '<')
+        {
+            return false;
+        }
+        int nameStart = buffer.charAt(offset + 1) == '/' ? offset + 2 : offset + 1;
+        if (nameStart >= bufferEnd)
+        {
+            return false;
+        }
+        char firstNameChar = buffer.charAt(nameStart);
+        return Character.isLetter(firstNameChar) || firstNameChar == '_' || firstNameChar == ':';
+    }
+
+    private boolean isCfqueryCloseTagAt(int offset)
+    {
+        String closingTag = "</cfquery";
+        if (offset + closingTag.length() >= bufferEnd)
+        {
+            return false;
+        }
+        for (int i = 0; i < closingTag.length(); i++)
+        {
+            if (Character.toLowerCase(buffer.charAt(offset + i)) != closingTag.charAt(i))
+            {
+                return false;
+            }
+        }
+        int end = offset + closingTag.length();
+        if (buffer.charAt(end) != '>' && !Character.isWhitespace(buffer.charAt(end)))
+        {
+            return false;
+        }
+        while (end < bufferEnd && Character.isWhitespace(buffer.charAt(end)))
+        {
+            end++;
+        }
+        return end < bufferEnd && buffer.charAt(end) == '>';
     }
 
     private static IElementType lookupKeywordOrIdentifier(CharSequence buf, int start, int end)

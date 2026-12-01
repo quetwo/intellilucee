@@ -1,5 +1,7 @@
 package com.quetwo.intellilucee.editor
 
+import com.intellij.testFramework.LightVirtualFile
+import com.quetwo.intellilucee.parser.CFMLLexer
 import com.quetwo.intellilucee.parser.CFMLTokenTypes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -104,5 +106,37 @@ class CFMLSyntaxHighlighterTest {
         val highlighter = factory.getSyntaxHighlighter(null, null)
         assertNotNull(highlighter)
         assertTrue(highlighter is CFMLSyntaxHighlighter)
+    }
+
+    @Test
+    fun testHighlightingLexerUsesConfiguredTemplateMode() {
+        val code = "It's plain text"
+        val templateLexer = CFMLSyntaxHighlighter(true).highlightingLexer
+        templateLexer.start(code, 0, code.length, CFMLLexer.STATE_DEFAULT)
+        assertEquals(CFMLTokenTypes.TEXT, templateLexer.tokenType)
+
+        val scriptLexer = CFMLSyntaxHighlighter(false).highlightingLexer
+        scriptLexer.start(code, 0, code.length, CFMLLexer.STATE_DEFAULT)
+        assertEquals(CFMLTokenTypes.IDENTIFIER, scriptLexer.tokenType)
+    }
+
+    @Test
+    fun testFactorySelectsTemplateModeForTemplateExtensions() {
+        val factory = CFMLSyntaxHighlighterFactory()
+        for (extension in listOf("cfm", "cfml")) {
+            val highlighter = factory.getSyntaxHighlighter(null, LightVirtualFile("test.$extension")) as CFMLSyntaxHighlighter
+            val lexer = highlighter.highlightingLexer
+            val code = "It's plain text"
+            lexer.start(code, 0, code.length, CFMLLexer.STATE_DEFAULT)
+            assertEquals(extension, CFMLTokenTypes.TEXT, lexer.tokenType)
+        }
+
+        for (extension in listOf("cfc", "cfs")) {
+            val highlighter = factory.getSyntaxHighlighter(null, LightVirtualFile("test.$extension")) as CFMLSyntaxHighlighter
+            val lexer = highlighter.highlightingLexer
+            val code = "It's plain text"
+            lexer.start(code, 0, code.length, CFMLLexer.STATE_DEFAULT)
+            assertEquals(extension, CFMLTokenTypes.IDENTIFIER, lexer.tokenType)
+        }
     }
 }

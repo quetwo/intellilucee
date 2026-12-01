@@ -21,7 +21,9 @@ public class CFMLSyntaxHighlighterFactory extends SyntaxHighlighterFactory
         {
             return new PlainSyntaxHighlighter();
         }
-        return new CFMLSyntaxHighlighter();
+        String extension = virtualFile != null ? virtualFile.getExtension() : null;
+        boolean templateMode = extension != null && (extension.equalsIgnoreCase("cfm") || extension.equalsIgnoreCase("cfml"));
+        return new CFMLSyntaxHighlighter(templateMode);
     }
 
 }

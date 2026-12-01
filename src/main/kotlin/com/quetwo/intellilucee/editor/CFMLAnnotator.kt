@@ -18,6 +18,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.TokenType
 import com.quetwo.intellilucee.model.CFMLModelParser
+import com.quetwo.intellilucee.parser.CFMLLexer
 import com.quetwo.intellilucee.parser.CFMLTokenTypes
 import com.quetwo.intellilucee.psi.CFMLPsiFile
 import com.quetwo.intellilucee.settings.CFMLGlobalSettings
@@ -87,6 +88,11 @@ class CFMLAnnotator : Annotator
         val isScript: Boolean = false
     )
 
+    private data class SourceRanges(
+        val comments: List<TextRange>,
+        val strings: List<TextRange>
+    )
+
     override fun annotate(element: PsiElement, holder: AnnotationHolder)
     {
         val globalSettings = ApplicationManager.getApplication()?.getService(CFMLGlobalSettings::class.java)
@@ -113,8 +119,9 @@ class CFMLAnnotator : Annotator
     private fun annotateFile(file: CFMLPsiFile, holder: AnnotationHolder)
     {
         val text = file.text ?: return
-        val commentRanges = CFMLModelParser.findCommentRanges(text)
-        val stringRanges = CFMLModelParser.findStringRanges(text, commentRanges)
+        val sourceRanges = findSourceRanges(file, text)
+        val commentRanges = sourceRanges.comments
+        val stringRanges = sourceRanges.strings
 
         // 1. Semantic Syntax Highlighting & Function Error Validation via ModelParser
         val model = CFMLModelParser.parse(text)
@@ -155,6 +162,38 @@ class CFMLAnnotator : Annotator
 
         // 4. Embedded SQL Highlighting & SQL Injection Error Validation for <cfquery>
         validateAndHighlightCfquery(file, text, commentRanges, stringRanges, holder)
+    }
+
+    private fun findSourceRanges(file: CFMLPsiFile, text: String): SourceRanges
+    {
+        val extension = (file.virtualFile?.extension ?: file.name.substringAfterLast('.', "")).lowercase()
+        if (extension != "cfm" && extension != "cfml")
+        {
+            val comments = CFMLModelParser.findCommentRanges(text)
+            return SourceRanges(comments, CFMLModelParser.findStringRanges(text, comments))
+        }
+
+        val comments = mutableListOf<TextRange>()
+        val strings = mutableListOf<TextRange>()
+        val lexer = CFMLLexer(true)
+        lexer.start(text, 0, text.length, CFMLLexer.STATE_DEFAULT)
+        while (lexer.tokenType != null)
+        {
+            val range = TextRange(lexer.tokenStart, lexer.tokenEnd)
+            when (lexer.tokenType)
+            {
+                CFMLTokenTypes.LINE_COMMENT,
+                CFMLTokenTypes.BLOCK_COMMENT,
+                CFMLTokenTypes.TAG_COMMENT,
+                CFMLTokenTypes.DOC_COMMENT -> comments.add(range)
+
+                CFMLTokenTypes.SINGLE_QUOTED_STRING,
+                CFMLTokenTypes.DOUBLE_QUOTED_STRING -> strings.add(range)
+            }
+            lexer.advance()
+        }
+
+        return SourceRanges(comments, strings)
     }
 
     private fun validateHashExpressions(

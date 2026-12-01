@@ -18,6 +18,8 @@ import static com.intellij.openapi.editor.colors.TextAttributesKey.createTextAtt
 public class CFMLSyntaxHighlighter extends SyntaxHighlighterBase
 {
 
+    private final boolean templateMode;
+
     public static final TextAttributesKey KEYWORD =
         createTextAttributesKey("CFML_KEYWORD", DefaultLanguageHighlighterColors.KEYWORD);
     public static final TextAttributesKey TAG =
@@ -70,6 +72,16 @@ public class CFMLSyntaxHighlighter extends SyntaxHighlighterBase
         createTextAttributesKey("CFML_BAD_CHARACTER", HighlighterColors.BAD_CHARACTER);
 
     private static final Map<IElementType, TextAttributesKey> ATTRIBUTES = new HashMap<>();
+
+    public CFMLSyntaxHighlighter()
+    {
+        this(false);
+    }
+
+    public CFMLSyntaxHighlighter(boolean templateMode)
+    {
+        this.templateMode = templateMode;
+    }
 
     static
     {
@@ -144,7 +156,7 @@ public class CFMLSyntaxHighlighter extends SyntaxHighlighterBase
     @Override
     public @NotNull Lexer getHighlightingLexer()
     {
-        return new CFMLLexer();
+        return new CFMLLexer(templateMode);
     }
 
     @Override

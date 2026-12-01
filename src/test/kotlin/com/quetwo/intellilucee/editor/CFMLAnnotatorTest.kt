@@ -63,6 +63,44 @@ class CFMLAnnotatorTest : BasePlatformTestCase()
     }
 
     @Test
+    fun testApostropheInTemplateTextDoesNotHideClosingTags()
+    {
+        val code = """
+            <cfif resubmittedErroredItemCount gt 0>
+            <cf_notification type="warning" class="is-light mb-3">
+            <strong><cfoutput>#numberFormat(resubmittedErroredItemCount)#</cfoutput></strong>
+            errored item<cfif resubmittedErroredItemCount neq 1>s</cfif> from this batch
+            <cfif resubmittedErroredItemCount eq 1>has<cfelse>have</cfif> since been re-submitted in
+            a later request. <cfif resubmittedErroredItemCount eq 1>It<cfelse>They</cfif> no longer
+            appear in the list below -- look' for the resubmission in the Request Log by date.
+            </cf_notification>
+            </cfif>
+        """.trimIndent()
+
+        myFixture.configureByText("apostrophe.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("Expected no errors for valid template text containing an apostrophe, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun testTemplateTagsInsideStringsAndCommentsDoNotAffectTagMatching()
+    {
+        val code = """
+            <cfif condition>
+                <cfscript>var markup = "</cfif>";</cfscript>
+                <cfoutput>#"</cfif>"#</cfoutput>
+                <!--- </cfif> --->
+                <div title="don't close </cfif>">content</div>
+                <cfquery>SELECT name -- query ends here </cfquery>
+            </cfif>
+        """.trimIndent()
+
+        myFixture.configureByText("masked_tags.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("Expected fake tags in strings and comments to be ignored, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
     fun testUnmatchedClosingTagError()
     {
         val code = """

@@ -12,13 +12,24 @@ import org.junit.runners.JUnit4
 @RunWith(JUnit4::class)
 class CFMLLexerTest {
 
-    private fun tokenize(code: String): List<Pair<String, IElementType?>> {
+    private fun tokenize(code: String, initialState: Int = CFMLLexer.STATE_DEFAULT): List<Pair<String, IElementType?>> {
         val lexer = CFMLLexer()
-        lexer.start(code, 0, code.length, CFMLLexer.STATE_DEFAULT)
+        lexer.start(code, 0, code.length, initialState)
         val tokens = mutableListOf<Pair<String, IElementType?>>()
         while (lexer.tokenType != null) {
             val text = code.substring(lexer.tokenStart, lexer.tokenEnd)
             tokens.add(Pair(text, lexer.tokenType))
+            lexer.advance()
+        }
+        return tokens
+    }
+
+    private fun tokenizeFrom(code: String, startOffset: Int, initialState: Int): List<Pair<String, IElementType?>> {
+        val lexer = CFMLLexer()
+        lexer.start(code, startOffset, code.length, initialState)
+        val tokens = mutableListOf<Pair<String, IElementType?>>()
+        while (lexer.tokenType != null) {
+            tokens.add(Pair(code.substring(lexer.tokenStart, lexer.tokenEnd), lexer.tokenType))
             lexer.advance()
         }
         return tokens
@@ -349,5 +360,65 @@ class CFMLLexerTest {
         assertEquals("-- It's a comment with an apostrophe", commentToken!!.first)
         val selectToken = tokens.find { it.first.equals("SELECT", ignoreCase = true) }
         assertNotNull("SELECT should be tokenized outside any string literal", selectToken)
+    }
+
+    @Test
+    fun testSqlCommentDoesNotConsumeSameLineCfqueryCloseTag() {
+        val code = "<cfquery>SELECT name -- comment </cfquery>After"
+        val tokens = tokenize(code).filter { it.second != TokenType.WHITE_SPACE }
+
+        assertTrue(tokens.any { it.first == "-- comment " && it.second == CFMLTokenTypes.LINE_COMMENT })
+        assertTrue(tokens.any { it.first == "</" && it.second == CFMLTokenTypes.TAG_CLOSE_START })
+        assertTrue(tokens.any { it.first == "cfquery" && it.second == CFMLTokenTypes.TAG_NAME })
+    }
+
+    @Test
+    fun testApostropheInTemplateTextDoesNotConsumeFollowingTags() {
+        val code = "<div>This client's name is never<br>to be revealed</div><input value=\"Show Name\">"
+        val tokens = tokenize(code, CFMLLexer.STATE_TEMPLATE_MODE).filter { it.second != TokenType.WHITE_SPACE }
+
+        assertTrue(tokens.any { it.first == "This client's name is never" && it.second == CFMLTokenTypes.TEXT })
+        assertTrue(tokens.any { it.first == "to be revealed" && it.second == CFMLTokenTypes.TEXT })
+        assertEquals(4, tokens.count { it.second == CFMLTokenTypes.TAG_OPEN_START || it.second == CFMLTokenTypes.TAG_CLOSE_START })
+        assertTrue(tokens.any { it.first == "\"Show Name\"" && it.second == CFMLTokenTypes.DOUBLE_QUOTED_STRING })
+    }
+
+    @Test
+    fun testTemplateModeRetainsScriptSqlAndHashExpressionStrings() {
+        val code = "<cfscript>var message = 'it''s'; if (a<b) {}</cfscript>It's plain text <cfquery>SELECT name FROM users WHERE name = 'Bob'</cfquery>#user.name#"
+        val tokens = tokenize(code, CFMLLexer.STATE_TEMPLATE_MODE).filter { it.second != TokenType.WHITE_SPACE }
+
+        assertTrue(tokens.any { it.first == "'it''s'" && it.second == CFMLTokenTypes.SINGLE_QUOTED_STRING })
+        assertTrue(tokens.any { it.first == "<" && it.second == CFMLTokenTypes.LESS })
+        assertTrue(tokens.any { it.first == "SELECT" && it.second == CFMLTokenTypes.IDENTIFIER })
+        assertTrue(tokens.any { it.first == "'Bob'" && it.second == CFMLTokenTypes.SINGLE_QUOTED_STRING })
+        assertTrue(tokens.any { it.first == "It's plain text " && it.second == CFMLTokenTypes.TEXT })
+        assertEquals(2, tokens.count { it.second == CFMLTokenTypes.HASH })
+    }
+
+    @Test
+    fun testSelfClosingCodeTagsDoNotEnterBodyContexts() {
+        val code = "<cfscript/><cfquery/><div>It's still template text</div>"
+        val tokens = tokenize(code, CFMLLexer.STATE_TEMPLATE_MODE)
+
+        assertTrue(tokens.any { it.first == "It's still template text" && it.second == CFMLTokenTypes.TEXT })
+    }
+
+    @Test
+    fun testTemplateModeRestartPreservesContextAtEveryTokenBoundary() {
+        val code = "It's text<br><cfscript>var name = 'Ada';</cfscript>More #user.name#<cfquery>SELECT 'x'</cfquery>End"
+        val lexer = CFMLLexer()
+        lexer.start(code, 0, code.length, CFMLLexer.STATE_TEMPLATE_MODE)
+        val tokens = mutableListOf<Pair<String, IElementType?>>()
+        val boundaries = mutableListOf<Pair<Int, Int>>()
+        while (lexer.tokenType != null) {
+            boundaries.add(Pair(lexer.tokenStart, lexer.state))
+            tokens.add(Pair(code.substring(lexer.tokenStart, lexer.tokenEnd), lexer.tokenType))
+            lexer.advance()
+        }
+
+        boundaries.forEachIndexed { index, (offset, state) ->
+            assertEquals("Restart mismatch at token boundary $index", tokens.drop(index), tokenizeFrom(code, offset, state))
+        }
     }
 }
