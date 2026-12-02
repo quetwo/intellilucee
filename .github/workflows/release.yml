@@ -44,7 +44,7 @@ jobs:
       # Update the version number build to match release number, removes v from version
       - name: Update Version Number
         run: |
-          sed -i "s/SNAPSHOT/${{ steps.get_version.outputs.tag }}/g; s/=v/=/g" gradle.properties
+          sed -i "s/version=.*/version=${{ steps.get_version.outputs.tag }}/g; s/=v/=/g" gradle.properties
 
       # Set up the Java environment for the next steps
       - name: Setup Java
@@ -83,12 +83,6 @@ jobs:
           PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
           PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
         run: ./gradlew publishPlugin
-
-      # Upload an artifact as a release asset
-      - name: Upload Release Asset
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ github.event.release.tag_name }} ./build/distributions/*
 
       # Create a pull request
       - name: Create Pull Request
