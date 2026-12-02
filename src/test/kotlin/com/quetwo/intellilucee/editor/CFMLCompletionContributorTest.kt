@@ -1,5 +1,10 @@
 package com.quetwo.intellilucee.editor
 
+import com.intellij.codeInsight.completion.CompletionContributor
+import com.intellij.codeInsight.completion.CompletionContributorEP
+import com.intellij.codeInsight.completion.CompletionParameters
+import com.intellij.codeInsight.completion.CompletionResultSet
+import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -207,6 +212,92 @@ class CFMLCompletionContributorTest : BasePlatformTestCase()
         assertTrue(lookupStrings!!.contains("getCustomerName"))
         assertTrue(lookupStrings.contains("getCustomerEmail"))
         assertFalse(lookupStrings.contains("saveCustomer"))
+    }
+
+    @Test
+    fun testCompletionMatchesFunctionsAndVariablesWithoutCaseSensitivity()
+    {
+        myFixture.configureByText(
+            "caseInsensitive.cfs",
+            """
+            function EntityNew() {}
+            var EntityValue = "value";
+            var result = entity<caret>
+            """.trimIndent()
+        )
+
+        val elements = myFixture.completeBasic()
+        assertNotNull(elements)
+        val lookupStrings = myFixture.lookupElementStrings
+        assertNotNull(lookupStrings)
+        assertTrue(lookupStrings!!.contains("EntityNew"))
+        assertTrue(lookupStrings.contains("EntityValue"))
+
+        val entityNewElement = elements!!.first { it.lookupString == "EntityNew" }
+        myFixture.lookup.currentItem = entityNewElement
+        myFixture.type('\n')
+        myFixture.checkResult(
+            """
+            function EntityNew() {}
+            var EntityValue = "value";
+            var result = EntityNew()<caret>
+            """.trimIndent()
+        )
+
+        myFixture.configureByText(
+            "internalCase.cfs",
+            """
+            function getEntityName() {}
+            var result = getentity<caret>
+            """.trimIndent()
+        )
+
+        myFixture.completeBasic()
+        myFixture.checkResult(
+            """
+            function getEntityName() {}
+            var result = getEntityName()<caret>
+            """.trimIndent()
+        )
+    }
+
+    @Test
+    fun testLaterCompletionContributorItemsMatchWithoutCaseSensitivity()
+    {
+        val contributorExtension = CompletionContributorEP().apply {
+            language = "CFML"
+            implementationClass = LaterCompletionContributor::class.java.name
+            pluginDescriptor = CompletionContributor.EP.point.extensionList.first().pluginDescriptor
+        }
+        CompletionContributor.EP.point.registerExtension(contributorExtension, testRootDisposable)
+
+        myFixture.configureByText(
+            "laterContributor.cfs",
+            "var result = entity<caret>"
+        )
+
+        val functionElements = myFixture.completeBasic()
+        assertNotNull(functionElements)
+        val functionLookupStrings = myFixture.lookupElementStrings
+        assertNotNull(functionLookupStrings)
+        assertTrue(functionLookupStrings!!.contains("EntityLspFunction"))
+        assertFalse(functionLookupStrings.contains("UnrelatedLspCompletion"))
+
+        val functionElement = functionElements!!.first { it.lookupString == "EntityLspFunction" }
+        myFixture.lookup.currentItem = functionElement
+        myFixture.type('\n')
+        myFixture.checkResult("var result = EntityLspFunction()<caret>")
+
+        myFixture.configureByText(
+            "laterMemberContributor.cfs",
+            "service.getentity<caret>"
+        )
+
+        myFixture.completeBasic()
+        val memberLookupStrings = myFixture.lookupElementStrings
+        assertNotNull(memberLookupStrings)
+        assertTrue(memberLookupStrings!!.contains("getEntityMember"))
+        assertFalse(memberLookupStrings.contains("UnrelatedLspCompletion"))
     }
 
     @Test
@@ -1231,5 +1322,22 @@ class CFMLCompletionContributorTest : BasePlatformTestCase()
         // Inside <cfset ...>, HTML IDs or specific classes should not be in autocomplete
         assertFalse(lookupStrings.contains("customDivId"))
         assertFalse(lookupStrings.contains("custom-class-name"))
+    }
+}
+
+class LaterCompletionContributor : CompletionContributor()
+{
+    override fun fillCompletionVariants(parameters: CompletionParameters, result: CompletionResultSet)
+    {
+        val functionElement = LookupElementBuilder.create("EntityLspFunction")
+            .withInsertHandler { context, _ ->
+                val insertionOffset = context.tailOffset
+                context.document.insertString(insertionOffset, "()")
+                context.editor.caretModel.moveToOffset(insertionOffset + 2)
+            }
+        result.addElement(functionElement)
+        result.addElement(LookupElementBuilder.create("getEntityMember"))
+        result.addElement(LookupElementBuilder.create("getEntityMemberOther"))
+        result.addElement(LookupElementBuilder.create("UnrelatedLspCompletion"))
     }
 }

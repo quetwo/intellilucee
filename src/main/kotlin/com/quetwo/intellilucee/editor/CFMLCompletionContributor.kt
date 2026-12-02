@@ -48,6 +48,8 @@ class CFMLCompletionContributor : CompletionContributor()
             return
         }
 
+        val cfmlResult = result.caseInsensitive()
+
         val varInfo = findPrecedingVariable(chars, posOffset)
             ?: findPrecedingVariable(chars, parameters.offset)
 
@@ -70,7 +72,7 @@ class CFMLCompletionContributor : CompletionContributor()
                             .withTailText(tailText, true)
                             .withTypeText("method", true)
                             .withInsertHandler(ParenthesesInsertHandler.getInstance(func.parameters.isNotEmpty()))
-                        result.addElement(PrioritizedLookupElement.withPriority(element, 1000.0))
+                        cfmlResult.addElement(PrioritizedLookupElement.withPriority(element, 1000.0))
                     }
 
                     val addedVars = mutableSetOf<String>()
@@ -82,9 +84,10 @@ class CFMLCompletionContributor : CompletionContributor()
                             val element = LookupElementBuilder.create(varDecl.name)
                                 .withIcon(AllIcons.Nodes.Variable)
                                 .withTypeText("variable", true)
-                            result.addElement(PrioritizedLookupElement.withPriority(element, 999.0))
+                            cfmlResult.addElement(PrioritizedLookupElement.withPriority(element, 999.0))
                         }
                     }
+                    runRemainingContributors(parameters, result, cfmlResult)
                     return
                 }
             }
@@ -104,7 +107,7 @@ class CFMLCompletionContributor : CompletionContributor()
                         val element = LookupElementBuilder.create(col)
                             .withIcon(AllIcons.Nodes.Variable)
                             .withTypeText("query column", true)
-                        result.addElement(PrioritizedLookupElement.withPriority(element, 2000.0))
+                        cfmlResult.addElement(PrioritizedLookupElement.withPriority(element, 2000.0))
                     }
                 }
 
@@ -113,7 +116,7 @@ class CFMLCompletionContributor : CompletionContributor()
                     val currentRowElement = LookupElementBuilder.create("currentRow")
                         .withIcon(AllIcons.Nodes.Variable)
                         .withTypeText("query property", true)
-                    result.addElement(PrioritizedLookupElement.withPriority(currentRowElement, 2000.0))
+                    cfmlResult.addElement(PrioritizedLookupElement.withPriority(currentRowElement, 2000.0))
                 }
 
                 if (addedColumns.add("recordcount"))
@@ -121,11 +124,13 @@ class CFMLCompletionContributor : CompletionContributor()
                     val recordCountElement = LookupElementBuilder.create("recordCount")
                         .withIcon(AllIcons.Nodes.Variable)
                         .withTypeText("query property", true)
-                    result.addElement(PrioritizedLookupElement.withPriority(recordCountElement, 2000.0))
+                    cfmlResult.addElement(PrioritizedLookupElement.withPriority(recordCountElement, 2000.0))
                 }
+                runRemainingContributors(parameters, result, cfmlResult)
                 return
             }
 
+            runRemainingContributors(parameters, result, cfmlResult)
             return
         }
 
@@ -136,11 +141,25 @@ class CFMLCompletionContributor : CompletionContributor()
         if (isCfm && !insideCf)
         {
             fillHtmlAndJavaScriptVariants(chars, result)
-            fillAssignmentVariants(parameters, chars, posOffset, result)
+            fillAssignmentVariants(parameters, chars, posOffset, cfmlResult)
+            runRemainingContributors(parameters, result, result)
             return
         }
 
-        fillAssignmentVariants(parameters, chars, posOffset, result)
+        fillAssignmentVariants(parameters, chars, posOffset, cfmlResult)
+        runRemainingContributors(parameters, result, cfmlResult)
+    }
+
+    private fun runRemainingContributors(
+        parameters: CompletionParameters,
+        result: CompletionResultSet,
+        remainingResult: CompletionResultSet
+    )
+    {
+        remainingResult.runRemainingContributors(parameters) { completionResult ->
+            remainingResult.passResult(completionResult)
+        }
+        result.stopHere()
     }
 
     private fun fillComponentVariants(

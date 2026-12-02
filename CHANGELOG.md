@@ -4,11 +4,14 @@
 
 ## [Unreleased]
 
+### Added
+- Automatically register the Lucee-Services and Lucee-Project MCP servers with JetBrains Air.
+
 ### Changed
 
 - Fixed false unclosed-tag errors after apostrophes in CFML template text.
 - Fixed syntax highlighting of apostrophes in CFML template text.
-- Automatically register the Lucee-Services and Lucee-Project MCP servers with JetBrains Air.
+- Fixed issue where certain functions were not showing in the code completion list due to case sensitivity.
 
 ## 0.9.5 - 2026-11-15
 
