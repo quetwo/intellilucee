@@ -10,19 +10,13 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.ProjectWideLspClientDescriptor
 import com.quetwo.intellilucee.settings.CFMLFormatterSettingsResolver
 import com.quetwo.intellilucee.settings.CFMLGlobalSettings
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.util.zip.GZIPInputStream
-import java.util.zip.ZipInputStream
-import kotlin.io.path.exists
-import kotlin.io.path.isRegularFile
-import kotlin.io.path.name
+import java.nio.file.StandardOpenOption
 import kotlin.io.path.pathString
 
 @Suppress("DEPRECATION")
@@ -92,46 +86,33 @@ class CFMLLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor
 
             val exeNames = SERVER_NAMES.map { executableName(it, isWindows()) }
 
-            val executableName = try
+            val executable = try
             {
                 downloadServer(selectedVersion, lspDir)
             }
             catch (exception: Exception)
             {
-                for (name in exeNames)
+                val legacyDirectory = if (selectedVersion.equals(CFMLLspReleaseProvider.LATEST, ignoreCase = true))
                 {
-                    val cached = lspDir.resolve(name)
-                    if (cached.isRegularFile())
-                    {
-                        LOG.warn("Failed to refresh CFML LSP for version $selectedVersion, using cached executable: ${cached.pathString}", exception)
-                        return cached
-                    }
+                    pluginPath.resolve("lsp")
                 }
-
-                if (selectedVersion.equals(CFMLLspReleaseProvider.LATEST, ignoreCase = true))
+                else
                 {
-                    for (name in exeNames)
-                    {
-                        val legacyExecutable = pluginPath.resolve("lsp").resolve(name)
-                        if (legacyExecutable.isRegularFile())
-                        {
-                            LOG.warn("Failed to refresh CFML LSP for version $selectedVersion, using legacy cached executable: ${legacyExecutable.pathString}", exception)
-                            return legacyExecutable
-                        }
-                    }
+                    null
+                }
+                val cached = CFMLLspArchiveInstaller.findCachedExecutable(lspDir, legacyDirectory, exeNames, isWindows())
+                if (cached != null)
+                {
+                    val cacheDescription = if (cached.legacy) "legacy cached executable" else "cached executable"
+                    LOG.warn("Failed to refresh CFML LSP for version $selectedVersion, using $cacheDescription: ${cached.path.pathString}", exception)
+                    return cached.path
                 }
 
                 throw exception
             }
 
-            val extractedExecutable = findExtractedExecutable(lspDir, executableName)
-            if (!isWindows())
-            {
-                extractedExecutable.toFile().setExecutable(true)
-            }
-
-            LOG.info("Resolved LSP location as: ${extractedExecutable.pathString}")
-            return extractedExecutable
+            LOG.info("Resolved LSP location as: ${executable.pathString}")
+            return executable
         }
 
         private fun isWindows(): Boolean = System.getProperty("os.name").contains("Windows", ignoreCase = true)
@@ -151,11 +132,10 @@ class CFMLLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor
         }
 
         /**
-         * Downloads and unpacks the first archive the release has, and returns the
-         * name of the executable it held. Only a missing archive moves on to the next
-         * candidate; any other failure is the network's and would fail again.
+         * Downloads and installs the first archive the release has. Only a missing
+         * archive moves on to the next candidate; any other failure is propagated.
          */
-        private fun downloadServer(version: String, lspDir: Path): String
+        private fun downloadServer(version: String, lspDir: Path): Path
         {
             val osPart = when
             {
@@ -171,11 +151,12 @@ class CFMLLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor
             for ((archiveName, exeName) in archiveCandidates(osPart, archPart, isWindows()))
             {
                 val downloadUrl = resolveDownloadUrl(version, archiveName)
-                val archivePath = lspDir.resolve(archiveName)
                 try
                 {
                     LOG.info("Downloading CFML LSP ($version) from: $downloadUrl")
-                    downloadFile(downloadUrl, archivePath)
+                    return CFMLLspArchiveInstaller.installArchive(lspDir, archiveName, exeName, isWindows()) { archivePath ->
+                        downloadFile(downloadUrl, archivePath)
+                    }
                 }
                 catch (exception: HttpStatusException)
                 {
@@ -186,9 +167,6 @@ class CFMLLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor
                     notFound = exception
                     continue
                 }
-
-                extractArchive(archivePath, lspDir)
-                return exeName
             }
 
             throw notFound ?: IllegalStateException("No CFML LSP archive for $osPart-$archPart in $version")
@@ -196,7 +174,7 @@ class CFMLLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor
 
         internal class HttpStatusException(val status: Int, message: String) : Exception(message)
 
-        private fun downloadFile(url: String, destination: Path)
+        internal fun downloadFile(url: String, destination: Path)
         {
             val request = HttpRequest.newBuilder().uri(URI.create(url)).GET().build()
             val response = HttpClient.newBuilder()
@@ -210,100 +188,10 @@ class CFMLLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor
             }
 
             response.body().use { body ->
-                Files.copy(body, destination, StandardCopyOption.REPLACE_EXISTING)
-            }
-        }
-
-        private fun extractArchive(archivePath: Path, destination: Path)
-        {
-            val fileName = archivePath.name.lowercase()
-            if (fileName.endsWith(".zip"))
-            {
-                extractZipArchive(archivePath, destination)
-                return
-            }
-
-            if (fileName.endsWith(".tar.gz"))
-            {
-                extractTarGzArchive(archivePath, destination)
-                return
-            }
-
-            error("Unsupported archive format for CFML LSP: ${archivePath.fileName}")
-        }
-
-        private fun extractZipArchive(archivePath: Path, destination: Path)
-        {
-            ZipInputStream(Files.newInputStream(archivePath)).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null)
-                {
-                    val target = destination.resolve(entry.name).normalize()
-                    if (!target.startsWith(destination))
-                    {
-                        error("Blocked archive entry outside destination: ${entry.name}")
-                    }
-                    if (entry.isDirectory)
-                    {
-                        Files.createDirectories(target)
-                    }
-                    else
-                    {
-                        target.parent?.let { Files.createDirectories(it) }
-                        Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING)
-                    }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
+                Files.newOutputStream(destination, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
+                    body.copyTo(output)
                 }
             }
-        }
-
-        private fun extractTarGzArchive(archivePath: Path, destination: Path)
-        {
-            TarArchiveInputStream(GZIPInputStream(Files.newInputStream(archivePath))).use { tar ->
-                var entry = tar.nextEntry
-                while (entry != null)
-                {
-                    val target = destination.resolve(entry.name).normalize()
-                    if (!target.startsWith(destination))
-                    {
-                        error("Blocked archive entry outside destination: ${entry.name}")
-                    }
-                    if (entry.isDirectory)
-                    {
-                        Files.createDirectories(target)
-                    }
-                    else
-                    {
-                        target.parent?.let { Files.createDirectories(it) }
-                        Files.copy(tar, target, StandardCopyOption.REPLACE_EXISTING)
-                    }
-                    entry = tar.nextEntry
-                }
-            }
-        }
-
-        private fun findExtractedExecutable(lspDir: Path, expectedName: String): Path
-        {
-            val direct = lspDir.resolve(expectedName)
-            if (direct.exists())
-            {
-                return direct
-            }
-
-            Files.walk(lspDir).use { stream ->
-                val found = stream
-                    .filter { it.isRegularFile() }
-                    .filter { it.fileName.toString().equals(expectedName, ignoreCase = isWindows()) }
-                    .findFirst()
-                    .orElse(null)
-                if (found != null)
-                {
-                    return found
-                }
-            }
-
-            error("CFML LSP executable was not found after extraction in ${lspDir.pathString}")
         }
     }
 

@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Fixed a startup race condition that could leave the CFML language server executable in use while another launch refreshed it.
 - Fixed false unclosed-tag errors after apostrophes in CFML template text.
 - Fixed syntax highlighting of apostrophes in CFML template text.
 - Fixed issue where certain functions were not showing in the code completion list due to case sensitivity.
