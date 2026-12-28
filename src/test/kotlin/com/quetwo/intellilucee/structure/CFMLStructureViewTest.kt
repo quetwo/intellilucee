@@ -87,6 +87,20 @@ class CFMLStructureViewTest : BasePlatformTestCase() {
     }
 
     @Test
+    fun testCfexitIsAStandaloneTagInsideCfloop() {
+        val code = """
+            <cfloop from="1" to="5" index="i">
+                <cfexit method="exitLoop">
+            </cfloop>
+        """.trimIndent()
+
+        val file = myFixture.configureByText("cfexit.cfm", code) as CFMLPsiFile
+        val loop = CFMLStructureViewElement(file).children.find { it.presentation.presentableText == "cfloop" }
+        assertNotNull("cfloop should remain in the structure view", loop)
+        assertTrue("cfexit should be a child of cfloop", loop!!.children.any { it.presentation.presentableText == "cfexit" })
+    }
+
+    @Test
     fun testCffunctionStructure() {
         val code = """
             <cfcomponent>

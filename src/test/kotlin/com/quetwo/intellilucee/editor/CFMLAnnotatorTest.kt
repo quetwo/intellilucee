@@ -384,6 +384,22 @@ class CFMLAnnotatorTest : BasePlatformTestCase()
     }
 
     @Test
+    fun testCfexitDoesNotRequireClosingTag()
+    {
+        val code = """
+            <cfloop from="1" to="5" index="i">
+                <cfif i EQ 3>
+                    <cfexit method="exitLoop">
+                </cfif>
+            </cfloop>
+        """.trimIndent()
+
+        myFixture.configureByText("cfexit.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("Standalone <cfexit> inside a loop should not be reported as unclosed, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
     fun testCfexecuteTagWithNoContentBetweenProducesNoErrors()
     {
         val code = """
