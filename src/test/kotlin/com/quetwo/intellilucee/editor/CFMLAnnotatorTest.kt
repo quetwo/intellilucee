@@ -384,6 +384,71 @@ class CFMLAnnotatorTest : BasePlatformTestCase()
     }
 
     @Test
+    fun testDocumentedStandaloneTagsDoNotRequireClosingTags()
+    {
+        val code = """
+            <cfif condition>
+                <cfajaximport>
+                <cfajaxproxy>
+                <cfclientsettings>
+                <cfdbinfo type="Tables" name="tableInfo">
+                <cferror type="exception" template="error.cfm">
+                <cfforward template="next.cfm">
+                <cfinsert datasource="dsn" tablename="users">
+                <cflog text="message">
+                <cfldap server="localhost" action="query" name="users">
+                <cfloginuser name="user" password="password" roles="user">
+                <cflogout>
+                <cfntauthenticate username="user" password="password" domain="domain">
+                <cfobject name="object" type="component" component="Example">
+                <cfobjectcache action="clear">
+                <cfprint>
+                <cftrace>
+                <cfupdate datasource="dsn" tablename="users">
+                <cfimport taglib="/customtags" prefix="tags">
+                <cfcol header="ID" text="id">
+                <cfgridcolumn name="id">
+                <cfgridrow data="1">
+                <cfgridupdate grid="users">
+                <cfinput name="username">
+                <cfmapitem name="location">
+                <cfimapfilter name="mailFilter">
+                <cfinvokeargument name="id" value="1">
+                <cfexchangefilter name="calendarFilter">
+                <cfpdfformparam name="field" value="text">
+                <cfpdfparam source="watermark.pdf">
+                <cfservletparam name="id" value="1">
+                <cfzipparam source="file.txt">
+            </cfif>
+        """.trimIndent()
+
+        myFixture.configureByText("standalone_tags.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("Documented standalone tags should not be reported as unclosed, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun testOptionalCloseTagsAllowStandaloneAndPairedForms()
+    {
+        val code = """
+            <cfhtmlhead text="<title>Title</title>">
+            <cfhtmlbody text="<p>Body</p>">
+            <cfhtmlhead><title>Wrapped</title></cfhtmlhead>
+            <cfhtmlbody><p>Wrapped body</p></cfhtmlbody>
+            <cfpdf action="addWatermark" source="source.pdf">
+                <cfpdfparam source="watermark.pdf">
+            </cfpdf>
+            <cfzip action="zip" file="archive.zip">
+                <cfzipparam source="file.txt">
+            </cfzip>
+        """.trimIndent()
+
+        myFixture.configureByText("optional_close_tags.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("Tags that support both standalone and paired forms should parse cleanly, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
     fun testCfexitDoesNotRequireClosingTag()
     {
         val code = """

@@ -158,13 +158,20 @@ object CFMLStructureTreeBuilder {
     )
 
     private val CFML_VOID_TAGS = setOf(
-        "cfset", "cfparam", "cfinclude", "cfabort", "cfreturn", "cfbreak", "cfcontinue", "cfexit",
+        "cfset", "cfelse", "cfelseif", "cfparam", "cfinclude", "cfabort", "cfreturn", "cfbreak", "cfcontinue", "cfexit",
         "cfargument", "cfproperty", "cfdump", "cfheader", "cflocation", "cfthrow", "cfrethrow",
         "cfdirectory", "cffile", "cfmailparam", "cfhttpparam", "cfprocparam", "cfprocresult", "cfqueryparam",
         "cfpop", "cffeed", "cfftp", "cfimage", "cfcontent", "cfcookie", "cfsetting",
         "cfassociate", "cfregistry", "cfschedule", "cfcollection", "cfindex", "cfsearch",
-        "cfchartdata", "cfapplication"
+        "cfchartdata", "cfapplication",
+        "cfajaximport", "cfajaxproxy", "cfclientsettings", "cfdbinfo", "cferror", "cfforward",
+        "cfinsert", "cflog", "cfldap", "cfloginuser", "cflogout", "cfntauthenticate", "cfobject",
+        "cfobjectcache", "cfprint", "cftrace", "cfupdate", "cfimport",
+        "cfcol", "cfgridcolumn", "cfgridrow", "cfgridupdate", "cfinput", "cfmapitem", "cfimapfilter",
+        "cfinvokeargument", "cfexchangefilter", "cfpdfformparam", "cfpdfparam", "cfservletparam", "cfzipparam"
     )
+
+    private val OPTIONAL_CLOSE_TAGS = setOf("cfmodule", "cfhtmlhead", "cfhtmlbody", "cfpdf", "cfzip")
 
     fun buildTree(file: PsiFile): List<CFMLStructurePsiElement> {
         val text = file.text
@@ -370,8 +377,28 @@ object CFMLStructureTreeBuilder {
         return memberElements
     }
 
+    private fun findPairedOptionalTagOpenOffsets(tags: List<ParsedTagNode>): Set<Int> {
+        val openOffsets = mutableMapOf<String, ArrayDeque<Int>>()
+        val pairedOpenOffsets = mutableSetOf<Int>()
+
+        for (tag in tags) {
+            if (!tag.isCfTag || tag.name !in OPTIONAL_CLOSE_TAGS) continue
+
+            if (tag.isClosing) {
+                openOffsets[tag.name]?.takeIf { it.isNotEmpty() }?.let { offsets ->
+                    pairedOpenOffsets.add(offsets.removeLast())
+                }
+            } else if (!tag.isSelfClosing) {
+                openOffsets.getOrPut(tag.name) { ArrayDeque() }.addLast(tag.range.startOffset)
+            }
+        }
+
+        return pairedOpenOffsets
+    }
+
     private fun parseTagForest(text: String, model: CFMLDocumentModel): List<ParsedTagNode> {
         val tags = scanTagsWithAttributes(text)
+        val pairedOptionalOpenOffsets = findPairedOptionalTagOpenOffsets(tags)
         val roots = mutableListOf<ParsedTagNode>()
         val stack = ArrayDeque<ParsedTagNode>()
 
@@ -407,7 +434,8 @@ object CFMLStructureTreeBuilder {
                         }
                     }
                 }
-            } else if (tag.isSelfClosing || isVoidTag(tag.name, tag.isCfTag)) {
+            } else if (tag.isSelfClosing || isVoidTag(tag.name, tag.isCfTag) ||
+                (tag.name in OPTIONAL_CLOSE_TAGS && tag.range.startOffset !in pairedOptionalOpenOffsets)) {
                 if (stack.isNotEmpty()) {
                     stack.peek().children.add(tag)
                 } else {

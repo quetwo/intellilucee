@@ -101,6 +101,39 @@ class CFMLStructureViewTest : BasePlatformTestCase() {
     }
 
     @Test
+    fun testStandaloneCfmoduleDoesNotCaptureFollowingSiblings() {
+        val code = """
+            <cfmodule template="base.cfm">
+            <cfdbinfo type="Tables" name="tableInfo">
+            <div id="following"></div>
+        """.trimIndent()
+
+        val file = myFixture.configureByText("standalone_module.cfm", code) as CFMLPsiFile
+        val topLevelNames = CFMLStructureViewElement(file).children.map { it.presentation.presentableText }
+        assertTrue("Standalone cfmodule should be top-level", topLevelNames.contains("cfmodule"))
+        assertTrue("The following standalone tag should remain top-level", topLevelNames.contains("cfdbinfo"))
+        assertTrue("Following HTML should remain top-level", topLevelNames.any { it?.startsWith("div#following") == true })
+    }
+
+    @Test
+    fun testCfelseIsABranchMarkerNotAContainer() {
+        val code = """
+            <cfif condition>
+                <cfset before = 1>
+                <cfelse>
+                <cfset after = 2>
+            </cfif>
+        """.trimIndent()
+
+        val file = myFixture.configureByText("if_branches.cfm", code) as CFMLPsiFile
+        val ifElement = CFMLStructureViewElement(file).children.find { it.presentation.presentableText == "cfif" }
+        assertNotNull("cfif should be present in the structure view", ifElement)
+        val childNames = ifElement!!.children.map { it.presentation.presentableText }
+        assertTrue("cfelse should remain a leaf branch marker", childNames.contains("cfelse"))
+        assertEquals("Both branches should remain visible under cfif", 2, childNames.count { it?.startsWith("cfset") == true })
+    }
+
+    @Test
     fun testCffunctionStructure() {
         val code = """
             <cfcomponent>

@@ -35,8 +35,15 @@ class CFMLAnnotator : Annotator
             "cfdirectory", "cffile", "cfmailparam", "cfhttpparam", "cfprocparam", "cfprocresult", "cfqueryparam",
             "cfpop", "cffeed", "cfftp", "cfimage", "cfcontent", "cfcookie", "cfsetting",
             "cfassociate", "cfregistry", "cfschedule", "cfcollection", "cfindex", "cfsearch",
-            "cfchartdata", "cfapplication"
+            "cfchartdata", "cfapplication",
+            "cfajaximport", "cfajaxproxy", "cfclientsettings", "cfdbinfo", "cferror", "cfforward",
+            "cfinsert", "cflog", "cfldap", "cfloginuser", "cflogout", "cfntauthenticate", "cfobject",
+            "cfobjectcache", "cfprint", "cftrace", "cfupdate", "cfimport",
+            "cfcol", "cfgridcolumn", "cfgridrow", "cfgridupdate", "cfinput", "cfmapitem", "cfimapfilter",
+            "cfinvokeargument", "cfexchangefilter", "cfpdfformparam", "cfpdfparam", "cfservletparam", "cfzipparam"
         )
+
+        private val OPTIONAL_CLOSE_TAGS = setOf("cfmodule", "cfhtmlhead", "cfhtmlbody", "cfpdf", "cfzip")
 
         private val EXPRESSION_TAGS = setOf(
             "cfset", "cfif", "cfelseif", "cfreturn", "cfbreak", "cfcontinue", "cfabort", "cfthrow", "cfrethrow"
@@ -211,13 +218,13 @@ class CFMLAnnotator : Annotator
         }
     }
 
-    private fun findPairedCfmoduleOpenOffsets(
+    private fun findPairedOptionalTagOpenOffsets(
         text: String,
         commentRanges: List<TextRange>,
         stringRanges: List<TextRange>
     ): Set<Int>
     {
-        val openOffsets = ArrayDeque<Int>()
+        val openOffsets = mutableMapOf<String, ArrayDeque<Int>>()
         val pairedOpenOffsets = mutableSetOf<Int>()
         val matcher = TAG_PATTERN.matcher(text)
 
@@ -229,18 +236,17 @@ class CFMLAnnotator : Annotator
                 continue
             }
 
-            val closingTagName = matcher.group(1)
-            val openingTagName = matcher.group(2)
-            if (closingTagName?.equals("cfmodule", ignoreCase = true) == true)
+            val closingTagName = matcher.group(1)?.lowercase()
+            val openingTagName = matcher.group(2)?.lowercase()
+            if (closingTagName != null && closingTagName in OPTIONAL_CLOSE_TAGS)
             {
-                if (openOffsets.isNotEmpty())
-                {
-                    pairedOpenOffsets.add(openOffsets.removeLast())
+                openOffsets[closingTagName]?.takeIf { it.isNotEmpty() }?.let { offsets ->
+                    pairedOpenOffsets.add(offsets.removeLast())
                 }
             }
-            else if (openingTagName?.equals("cfmodule", ignoreCase = true) == true && matcher.group(4) != "/>" )
+            else if (openingTagName != null && openingTagName in OPTIONAL_CLOSE_TAGS && matcher.group(4) != "/>")
             {
-                openOffsets.addLast(start)
+                openOffsets.getOrPut(openingTagName) { ArrayDeque() }.addLast(start)
             }
         }
 
@@ -254,7 +260,7 @@ class CFMLAnnotator : Annotator
     ): List<TextRange>
     {
         val ranges = mutableListOf<TextRange>()
-        val pairedCfmoduleOpenOffsets = findPairedCfmoduleOpenOffsets(text, commentRanges, stringRanges)
+        val pairedOptionalTagOpenOffsets = findPairedOptionalTagOpenOffsets(text, commentRanges, stringRanges)
         val tagStack = ArrayDeque<Pair<String, Int>>() // Pair(tagName, bodyStartOffset)
         val matcher = TAG_PATTERN.matcher(text)
 
@@ -322,7 +328,7 @@ class CFMLAnnotator : Annotator
                 val tagName = openingTagName.lowercase()
                 val closingSlash = matcher.group(4) ?: ""
                 val isSelfClosing = closingSlash == "/>" || VOID_TAGS.contains(tagName) ||
-                    (tagName == "cfmodule" && start !in pairedCfmoduleOpenOffsets)
+                    (tagName in OPTIONAL_CLOSE_TAGS && start !in pairedOptionalTagOpenOffsets)
 
                 // Attributes of tags (e.g. <cfset x = "#val#">, <a href="#url#">) always process variables/hashes
                 ranges.add(TextRange(start, end))
@@ -393,7 +399,7 @@ class CFMLAnnotator : Annotator
         holder: AnnotationHolder
     )
     {
-        val pairedCfmoduleOpenOffsets = findPairedCfmoduleOpenOffsets(text, commentRanges, stringRanges)
+        val pairedOptionalTagOpenOffsets = findPairedOptionalTagOpenOffsets(text, commentRanges, stringRanges)
         val tagStack = ArrayDeque<TagInfo>()
         val matcher = TAG_PATTERN.matcher(text)
 
@@ -494,7 +500,7 @@ class CFMLAnnotator : Annotator
                 val attributes = matcher.group(3) ?: ""
                 val closingSlash = matcher.group(4) ?: ""
                 val isSelfClosing = closingSlash == "/>" || VOID_TAGS.contains(tagName) ||
-                    (tagName == "cfmodule" && start !in pairedCfmoduleOpenOffsets)
+                    (tagName in OPTIONAL_CLOSE_TAGS && start !in pairedOptionalTagOpenOffsets)
 
                 // Check context constraints
                 when (tagName)
