@@ -271,6 +271,37 @@ class CFMLAnnotatorTest : BasePlatformTestCase()
     }
 
     @Test
+    fun testCfmoduleWithoutClosingTagProducesNoErrors()
+    {
+        val code = """
+            <!--- get stP structure --->
+            <cfmodule template="/functions/mod_base.cfm" action="init" confirm_type="SIGN" order_type="TRANSFER" privilege="investing.view">
+            <cfscript>
+                stP.o.get_portfolio = get_portfolio;
+            </cfscript>
+            <!--- A closing tag in a comment must not pair with cfmodule. </cfmodule> --->
+        """.trimIndent()
+
+        myFixture.configureByText("module_without_closer.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("A standalone <cfmodule> invocation should not be reported as unclosed, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun testCfmoduleWithClosingTagProducesNoErrors()
+    {
+        val code = """
+            <cfmodule template="wrapper.cfm">
+                <cfoutput>#value#</cfoutput>
+            </cfmodule>
+        """.trimIndent()
+
+        myFixture.configureByText("module_with_closer.cfm", code)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("A paired <cfmodule> invocation should parse without errors, but got: $errors", errors.isEmpty())
+    }
+
+    @Test
     fun testEmptyCfifBlockAndCommentsOnlyProducesNoErrors()
     {
         val code = """

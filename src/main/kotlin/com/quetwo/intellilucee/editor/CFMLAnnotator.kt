@@ -211,6 +211,42 @@ class CFMLAnnotator : Annotator
         }
     }
 
+    private fun findPairedCfmoduleOpenOffsets(
+        text: String,
+        commentRanges: List<TextRange>,
+        stringRanges: List<TextRange>
+    ): Set<Int>
+    {
+        val openOffsets = ArrayDeque<Int>()
+        val pairedOpenOffsets = mutableSetOf<Int>()
+        val matcher = TAG_PATTERN.matcher(text)
+
+        while (matcher.find())
+        {
+            val start = matcher.start()
+            if (CFMLModelParser.isInsideRanges(start, commentRanges) || CFMLModelParser.isInsideRanges(start, stringRanges))
+            {
+                continue
+            }
+
+            val closingTagName = matcher.group(1)
+            val openingTagName = matcher.group(2)
+            if (closingTagName?.equals("cfmodule", ignoreCase = true) == true)
+            {
+                if (openOffsets.isNotEmpty())
+                {
+                    pairedOpenOffsets.add(openOffsets.removeLast())
+                }
+            }
+            else if (openingTagName?.equals("cfmodule", ignoreCase = true) == true && matcher.group(4) != "/>" )
+            {
+                openOffsets.addLast(start)
+            }
+        }
+
+        return pairedOpenOffsets
+    }
+
     private fun findVariableProcessingRanges(
         text: String,
         commentRanges: List<TextRange>,
@@ -218,6 +254,7 @@ class CFMLAnnotator : Annotator
     ): List<TextRange>
     {
         val ranges = mutableListOf<TextRange>()
+        val pairedCfmoduleOpenOffsets = findPairedCfmoduleOpenOffsets(text, commentRanges, stringRanges)
         val tagStack = ArrayDeque<Pair<String, Int>>() // Pair(tagName, bodyStartOffset)
         val matcher = TAG_PATTERN.matcher(text)
 
@@ -284,7 +321,8 @@ class CFMLAnnotator : Annotator
             {
                 val tagName = openingTagName.lowercase()
                 val closingSlash = matcher.group(4) ?: ""
-                val isSelfClosing = closingSlash == "/>" || VOID_TAGS.contains(tagName)
+                val isSelfClosing = closingSlash == "/>" || VOID_TAGS.contains(tagName) ||
+                    (tagName == "cfmodule" && start !in pairedCfmoduleOpenOffsets)
 
                 // Attributes of tags (e.g. <cfset x = "#val#">, <a href="#url#">) always process variables/hashes
                 ranges.add(TextRange(start, end))
@@ -355,6 +393,7 @@ class CFMLAnnotator : Annotator
         holder: AnnotationHolder
     )
     {
+        val pairedCfmoduleOpenOffsets = findPairedCfmoduleOpenOffsets(text, commentRanges, stringRanges)
         val tagStack = ArrayDeque<TagInfo>()
         val matcher = TAG_PATTERN.matcher(text)
 
@@ -454,7 +493,8 @@ class CFMLAnnotator : Annotator
                 val isCustomTag = tagName.startsWith("cf_")
                 val attributes = matcher.group(3) ?: ""
                 val closingSlash = matcher.group(4) ?: ""
-                val isSelfClosing = closingSlash == "/>" || VOID_TAGS.contains(tagName)
+                val isSelfClosing = closingSlash == "/>" || VOID_TAGS.contains(tagName) ||
+                    (tagName == "cfmodule" && start !in pairedCfmoduleOpenOffsets)
 
                 // Check context constraints
                 when (tagName)
