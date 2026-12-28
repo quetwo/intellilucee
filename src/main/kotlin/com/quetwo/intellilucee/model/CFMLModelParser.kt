@@ -1804,19 +1804,19 @@ object CFMLModelParser
     private fun cleanColumnIdentifier(identifier: String): String?
     {
         var cleaned = identifier.trim()
-        if (cleaned.startsWith('[') && cleaned.endsWith(']'))
+        if (cleaned.length >= 2 && cleaned.startsWith('[') && cleaned.endsWith(']'))
         {
             cleaned = cleaned.substring(1, cleaned.length - 1)
         }
-        else if (cleaned.startsWith('`') && cleaned.endsWith('`'))
+        else if (cleaned.length >= 2 && cleaned.startsWith('`') && cleaned.endsWith('`'))
         {
             cleaned = cleaned.substring(1, cleaned.length - 1)
         }
-        else if (cleaned.startsWith('"') && cleaned.endsWith('"'))
+        else if (cleaned.length >= 2 && cleaned.startsWith('"') && cleaned.endsWith('"'))
         {
             cleaned = cleaned.substring(1, cleaned.length - 1)
         }
-        else if (cleaned.startsWith('\'') && cleaned.endsWith('\''))
+        else if (cleaned.length >= 2 && cleaned.startsWith('\'') && cleaned.endsWith('\''))
         {
             cleaned = cleaned.substring(1, cleaned.length - 1)
         }

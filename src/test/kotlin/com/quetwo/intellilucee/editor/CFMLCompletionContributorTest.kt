@@ -6,6 +6,7 @@ import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.quetwo.intellilucee.model.CFMLModelParser
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
@@ -964,6 +965,18 @@ class CFMLCompletionContributorTest : BasePlatformTestCase()
         assertTrue(lookupStrings.contains("userData"))
         assertTrue(lookupStrings.contains("currentRow"))
         assertTrue(lookupStrings.contains("recordCount"))
+    }
+
+    @Test
+    fun testSqlColumnExtractionIgnoresSingleCharacterQuoteTokens()
+    {
+        for (quote in listOf("'", "\"", "`"))
+        {
+            assertTrue(
+                "A lone $quote should not be treated as a quoted column identifier",
+                CFMLModelParser.extractSqlColumns("SELECT $quote FROM users").isEmpty()
+            )
+        }
     }
 
     @Test
