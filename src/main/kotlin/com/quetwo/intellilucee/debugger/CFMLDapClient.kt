@@ -53,6 +53,7 @@ class CFMLDapClient(
     var onTerminated: (() -> Unit)? = null
     var onExited: ((Int) -> Unit)? = null
     var onRawOutput: ((String) -> Unit)? = null
+    var onProfile: ((JsonObject?) -> Unit)? = null
 
     val isConnected: Boolean
         get() = !closed && (socket == null || (socket.isConnected && !socket.isClosed))
@@ -127,11 +128,11 @@ class CFMLDapClient(
     }
 
     private fun handleIncomingMessage(jsonString: String) {
-        LOG.debug("[LUCEE-DAP] <= $jsonString")
+        LOG.debug("[LUCEE-DAP] <= ${safeLogPayload(jsonString)}")
         val json = try {
             JsonParser.parseString(jsonString).asJsonObject
         } catch (e: Exception) {
-            LOG.warn("Failed to parse DAP JSON: $jsonString", e)
+            LOG.warn("Failed to parse DAP JSON: ${safeLogPayload(jsonString)}", e)
             return
         }
 
@@ -182,6 +183,7 @@ class CFMLDapClient(
                 val outputBody = DapOutputEventBody.fromJson(event.body)
                 onOutput?.invoke(outputBody)
             }
+            "lucee/profile" -> onProfile?.invoke(event.body)
             "breakpoint" -> {
                 val reason = event.body?.get("reason")?.asString ?: "changed"
                 val bpJson = event.body?.getAsJsonObject("breakpoint")
@@ -218,9 +220,35 @@ class CFMLDapClient(
             }
         }
         val jsonString = requestObj.toString()
-        sendRawMessage(jsonString)
+        try {
+            sendRawMessage(jsonString)
+        } catch (error: Exception) {
+            pendingRequests.remove(seq)
+            future.completeExceptionally(error)
+        }
         return future
     }
+
+    fun profileStart(): CompletableFuture<DapResponse> =
+        sendRequest("lucee/profileStart", JsonObject())
+
+    fun profileSnapshot(captureId: String, correlationId: String): CompletableFuture<DapResponse> {
+        val arguments = JsonObject().apply {
+            addProperty("captureId", captureId)
+            addProperty("correlationId", correlationId)
+        }
+        return sendRequest("lucee/profileSnapshot", arguments)
+    }
+
+    fun profileStop(captureId: String): CompletableFuture<DapResponse> {
+        val arguments = JsonObject().apply {
+            addProperty("captureId", captureId)
+        }
+        return sendRequest("lucee/profileStop", arguments)
+    }
+
+    private fun safeLogPayload(payload: String): String =
+        if (payload.contains("\"lucee/profile\"")) "[profile event payload redacted]" else payload
 
     fun sendRawMessage(payload: String) {
         LOG.debug("[LUCEE-DAP] => $payload")

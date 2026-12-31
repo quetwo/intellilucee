@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- Replaced the deprecated file-specific daemon restart call used to refresh profiling inlays.
+
+### Added
+
+- Added on-demand Lucee DAP profiling for the active document, with inclusive execution-span timing and execution-count inlays. Variable memory usage is not provided by the profiling protocol.
+
 ## 9.6.1 - 2026-12-13
 
 ### Added

@@ -3,7 +3,11 @@ package com.quetwo.intellilucee.debugger
 import com.intellij.execution.filters.TextConsoleBuilderFactory
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.ui.ConsoleView
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.ui.Messages
+import com.intellij.psi.PsiManager
 import com.intellij.xdebugger.XDebugProcess
 import com.intellij.xdebugger.XDebugSession
 import com.intellij.xdebugger.breakpoints.XBreakpointHandler
@@ -52,6 +56,14 @@ class CFMLDapDebugProcess(
         session.project
     )
 
+    val profileController = CFMLProfileController(
+        dapClient,
+        configuration.getEffectivePathTransforms(),
+        onResultChanged = ::refreshProfileHints,
+        onError = ::reportProfileError,
+        onWarning = ::reportProfileWarning
+    )
+
     private val editorsProvider = CFMLDebuggerEditorsProvider()
 
     init {
@@ -65,10 +77,12 @@ class CFMLDapDebugProcess(
         }
 
         dapClient.onTerminated = {
+            profileController.close()
             session.stop()
         }
 
         dapClient.onExited = {
+            profileController.close()
             session.stop()
         }
     }
@@ -118,6 +132,7 @@ class CFMLDapDebugProcess(
     }
 
     override fun stop() {
+        profileController.close()
         try {
             dapClient.disconnect()
         } catch (_: Exception) {
@@ -133,5 +148,27 @@ class CFMLDapDebugProcess(
         return activeStack?.thread?.id
             ?: suspendContext?.stoppedEvent?.threadId
             ?: 1L
+    }
+
+    private fun refreshProfileHints(path: String) {
+        ApplicationManager.getApplication().invokeLater {
+            val project = session.project
+            if (project.isDisposed) return@invokeLater
+            val virtualFile = PathMapper.findVirtualFile(path) ?: return@invokeLater
+            val psiFile = PsiManager.getInstance(project).findFile(virtualFile) ?: return@invokeLater
+            DaemonCodeAnalyzer.getInstance(project).restart(psiFile, "Lucee profile data changed")
+        }
+    }
+
+    private fun reportProfileError(message: String) {
+        ApplicationManager.getApplication().invokeLater {
+            if (!session.project.isDisposed) Messages.showErrorDialog(session.project, message, "Lucee Profiling")
+        }
+    }
+
+    private fun reportProfileWarning(message: String) {
+        ApplicationManager.getApplication().invokeLater {
+            if (!session.project.isDisposed) Messages.showWarningDialog(session.project, message, "Lucee Profiling")
+        }
     }
 }

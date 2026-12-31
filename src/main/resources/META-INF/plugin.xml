@@ -159,6 +159,14 @@
                 providerId="cfml.component.dotpath"
                 bundle="messages.CFMLBundle"
                 nameKey="inlay.cfml.component.dotPath"/>
+        <codeInsight.declarativeInlayProvider
+                language="CFML"
+                implementationClass="com.quetwo.intellilucee.editor.CFMLProfileInlayHintsProvider"
+                isEnabledByDefault="true"
+                group="CODE_VISION_GROUP"
+                providerId="cfml.profile"
+                bundle="messages.CFMLBundle"
+                nameKey="inlay.cfml.profile"/>
 
         <!-- LSP server implementation to add support for in-line docs and formatting commands -->
         <platform.lsp.integrationProvider implementation="com.quetwo.intellilucee.lsp.CFMLLspIntegrationProvider" />
@@ -223,6 +231,22 @@
                 text="Format This Document"
                 description="Format this document, according to the formatter rules">
             <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="CFML.AddRestEndpoint"/>
+        </action>
+
+        <action
+                id="CFML.ProfileThisDocument"
+                class="com.quetwo.intellilucee.editor.CFMLProfileThisDocumentAction"
+                text="Profile This Document"
+                description="Capture Lucee execution timings for this document">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="CFML.FormatDocument"/>
+        </action>
+
+        <action
+                id="CFML.CancelProfile"
+                class="com.quetwo.intellilucee.editor.CFMLCancelProfileAction"
+                text="Cancel Profiling"
+                description="Stop the active Lucee profiling capture">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="CFML.ProfileThisDocument"/>
         </action>
 
         <action
