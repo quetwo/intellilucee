@@ -267,8 +267,8 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
 
     private static @NotNull String dockerfile(@NotNull Settings settings)
     {
-        String luceeDockerVersionNumber = switch (settings.luceeVersion) {
-            case "6.2.x" -> "6.2";
+        String luceeDockerVersionNumber = switch (settings.luceeVersion)
+        {
             case "7.0.x" -> "7.0";
             case "7.1.x" -> "7.1";
             case "8.0.x" -> "8.0";
@@ -399,7 +399,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
         return """
                 ################################################################
                 #
-                # Configuration of Proxy Application for Traefik 
+                # Configuration of Proxy Application for Traefik
                 #
                 ################################################################
                 ################################################################
@@ -573,7 +573,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
     {
         private final JPanel panel = new JPanel(new GridBagLayout());
         private final JTextField appNameField = new JTextField("my-cfml-app", 25);
-        private final JComboBox<String> luceeVersion = new JComboBox<>(new String[]{"6.2.x", "7.0.x", "7.1.x", "8.0.x"});
+        private final JComboBox<String> luceeVersion = new JComboBox<>(new String[]{"7.0.x", "7.1.x", "8.0.x"});
         private final JCheckBox dockerEnabled = new JCheckBox("Docker-enabled project", true);
         private final JCheckBox includeDatabase = new JCheckBox("Include database server", false);
         private final JComboBox<String> databaseType = new JComboBox<>(new String[]{"MySQL", "MariaDB", "Postgres", "MSSQL"});
