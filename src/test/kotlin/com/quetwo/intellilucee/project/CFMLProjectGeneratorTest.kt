@@ -368,7 +368,7 @@ class CFMLProjectGeneratorTest : BasePlatformTestCase()
         val readmeFile = rootDir.findChild("README.md")
         assertNotNull("Expected README.md to be created", readmeFile)
         val readmeContent = String(readmeFile!!.contentsToByteArray())
-        assertTrue(readmeContent.contains("default DAP password is `secret`"))
+        assertTrue(readmeContent.contains("default Debugger Extension secret is `secret`"))
         assertTrue(readmeContent.contains("change it in `frontend/Dockerfile`"))
     }
 
