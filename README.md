@@ -1,7 +1,8 @@
 # IntelliLucee
 
 [![Downlaod IntelliLucee](https://plugins.jetbrains.com/static/versions/38471/jetbrains-simple.svg)](https://plugins.jetbrains.com/plugin/35485-lucee-cfml)
-[Download IntelliLucee](https://plugins.jetbrains.com/plugin/35485-lucee-cfml)
+
+[Download IntelliLucee (Lucee CFML) from the JetBrains Marketplace](https://plugins.jetbrains.com/plugin/35485-lucee-cfml)
 
 ![Downloads](https://img.shields.io/jetbrains/plugin/d/35485-lucee-cfml)
 
@@ -9,6 +10,8 @@ IntelliLucee (Lucee CFML) is a plugin for IntelliJ Platform based IDEs (IntelliJ
 the IDE with the ability to process ColdFusion Markup Language based files used by Lucee, Adobe ColdFusion and 
 BoxLang. It provides modern IDE functionality using a combination of built-in code and functionality sourced from
 the [clif project](https://github.com/cfmleditor/clif).
+
+This plugin is named "Lucee CFML" on the JetBrains Marketplace and Plugin Repository. JetBrains requires descriptive plugin names to comply with their marketing standards.
 
 This plugin targets the "Community" or free version of IntelliJ and should have no dependencies on licensed features.
 Licensed features of the IDE may add additional tooling for the end user, such as AI support that may be useful.
