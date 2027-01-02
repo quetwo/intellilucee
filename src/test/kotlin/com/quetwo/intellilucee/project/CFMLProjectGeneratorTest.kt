@@ -168,6 +168,7 @@ class CFMLProjectGeneratorTest : BasePlatformTestCase()
         assertTrue(content.contains("Modify the `Application.cfc`"))
         assertTrue(content.contains("Lucee administrator password"))
         assertTrue(content.contains("frontend/secrets.txt"))
+        assertFalse(content.contains("DAP password"))
     }
 
     @Test
@@ -330,7 +331,45 @@ class CFMLProjectGeneratorTest : BasePlatformTestCase()
         assertTrue(content.contains("context: frontend/"))
         assertTrue(content.contains("volumes:\n      - ./frontend/webroot:/var/www"))
         assertTrue(content.contains("\"8888:8888\""))
+        assertFalse(content.contains("10000:10000"))
         assertFalse(content.contains("traefik.enable=true"))
+    }
+
+    @Test
+    fun testGenerateProjectWithDebuggerPlugin()
+    {
+        val rootDir = myFixture.tempDirFixture.findOrCreateDir("proj_docker_debugger")
+        val settings = CFMLProjectGenerator.Settings(
+            "debugger-app",
+            "7.0.x",
+            true,
+            true,
+            false,
+            "MySQL",
+            true,
+            "debugger-app.local"
+        )
+
+        generator.generateProject(project, rootDir, settings, null)
+
+        val dockerfile = rootDir.findChild("frontend")?.findChild("Dockerfile")
+        assertNotNull("Expected frontend/Dockerfile to be created", dockerfile)
+        val dockerfileContent = String(dockerfile!!.contentsToByteArray())
+        assertTrue(dockerfileContent.contains("ENV LUCEE_EXTENSIONS=\"org.lucee:debugger-extension\""))
+        assertTrue(dockerfileContent.contains("ENV LUCEE_DAP_SECRET=secret"))
+        assertTrue(dockerfileContent.contains("ENV LUCEE_DAP_HOST=0.0.0.0"))
+
+        val dockerComposeFile = rootDir.findChild("docker-compose.yml")
+        assertNotNull("Expected docker-compose.yml to be created", dockerComposeFile)
+        val dockerComposeContent = String(dockerComposeFile!!.contentsToByteArray())
+        assertTrue(dockerComposeContent.contains("\"10000:10000\""))
+        assertTrue(dockerComposeContent.contains("labels:"))
+
+        val readmeFile = rootDir.findChild("README.md")
+        assertNotNull("Expected README.md to be created", readmeFile)
+        val readmeContent = String(readmeFile!!.contentsToByteArray())
+        assertTrue(readmeContent.contains("default DAP password is `secret`"))
+        assertTrue(readmeContent.contains("change it in `frontend/Dockerfile`"))
     }
 
     @Test

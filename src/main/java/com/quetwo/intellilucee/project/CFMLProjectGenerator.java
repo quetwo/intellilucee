@@ -235,6 +235,11 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
         {
             builder.append("- Change the Lucee administrator password located in `frontend/secrets.txt`.\n");
 
+            if (settings.includeDebuggerPlugin)
+            {
+                builder.append("- The default Debugger Extension secret is `secret`; change it in `frontend/Dockerfile`.\n");
+            }
+
             if (settings.includeDatabase)
             {
                 builder.append("- Change the default database passwords located in `db/secrets.txt`.\n");
@@ -275,14 +280,22 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
             default -> "LATEST";
         };
 
-        return "FROM lucee/lucee:" + luceeDockerVersionNumber + "\n\n" +
-                "RUN rm -R /var/www\n\n" +
-                "WORKDIR /var/www\n\n" +
-                "ENV LUCEE_LOGGING_FORCE_APPENDER=console\n" +
-                "ENV LUCEE_LOGGING_FORCE_LEVEL=warning\n\n" +
-                "COPY ./webroot/ /var/www\n\n" +
-                "RUN /usr/local/tomcat/bin/prewarm.sh\n\n" +
-                "EXPOSE 8888";
+        StringBuilder builder = new StringBuilder();
+        builder.append("FROM lucee/lucee:").append(luceeDockerVersionNumber).append("\n\n");
+        builder.append("RUN rm -R /var/www\n\n");
+        builder.append("WORKDIR /var/www\n\n");
+        builder.append("ENV LUCEE_LOGGING_FORCE_APPENDER=console\n");
+        builder.append("ENV LUCEE_LOGGING_FORCE_LEVEL=warning\n");
+        if (settings.includeDebuggerPlugin)
+        {
+            builder.append("\nENV LUCEE_EXTENSIONS=\"org.lucee:debugger-extension\"\n");
+            builder.append("ENV LUCEE_DAP_SECRET=secret\n");
+            builder.append("ENV LUCEE_DAP_HOST=0.0.0.0\n");
+        }
+        builder.append("\nCOPY ./webroot/ /var/www\n\n");
+        builder.append("RUN /usr/local/tomcat/bin/prewarm.sh\n\n");
+        builder.append("EXPOSE 8888");
+        return builder.toString();
     }
 
     private static @NotNull String dockerCompose(@NotNull Settings settings)
@@ -301,10 +314,17 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
         {
             builder.append("      - ./db/secrets.txt\n");
         }
-        if (!settings.includeReverseProxy)
+        if (!settings.includeReverseProxy || settings.includeDebuggerPlugin)
         {
             builder.append("    ports:\n");
-            builder.append("      - \"8888:8888\"\n");
+            if (!settings.includeReverseProxy)
+            {
+                builder.append("      - \"8888:8888\"\n");
+            }
+            if (settings.includeDebuggerPlugin)
+            {
+                builder.append("      - \"10000:10000\"\n");
+            }
         }
         if (settings.includeReverseProxy)
         {
@@ -552,6 +572,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
         public final @NotNull String appName;
         public final @NotNull String luceeVersion;
         public final boolean dockerEnabled;
+        public final boolean includeDebuggerPlugin;
         public final boolean includeDatabase;
         public final @NotNull String databaseType;
         public final boolean includeReverseProxy;
@@ -559,9 +580,15 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
 
         public Settings(@NotNull String appName, @NotNull String luceeVersion, boolean dockerEnabled, boolean includeDatabase, @NotNull String databaseType, boolean includeReverseProxy, @NotNull String domainName)
         {
+            this(appName, luceeVersion, dockerEnabled, false, includeDatabase, databaseType, includeReverseProxy, domainName);
+        }
+
+        public Settings(@NotNull String appName, @NotNull String luceeVersion, boolean dockerEnabled, boolean includeDebuggerPlugin, boolean includeDatabase, @NotNull String databaseType, boolean includeReverseProxy, @NotNull String domainName)
+        {
             this.appName = appName;
             this.luceeVersion = luceeVersion;
             this.dockerEnabled = dockerEnabled;
+            this.includeDebuggerPlugin = dockerEnabled && includeDebuggerPlugin;
             this.includeDatabase = includeDatabase;
             this.databaseType = databaseType;
             this.includeReverseProxy = includeReverseProxy;
@@ -575,6 +602,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
         private final JTextField appNameField = new JTextField("my-cfml-app", 25);
         private final JComboBox<String> luceeVersion = new JComboBox<>(new String[]{"7.0.x", "7.1.x", "8.0.x"});
         private final JCheckBox dockerEnabled = new JCheckBox("Docker-enabled project", true);
+        private final JCheckBox includeDebuggerPlugin = new JCheckBox("Include Debugger Plugin", false);
         private final JCheckBox includeDatabase = new JCheckBox("Include database server", false);
         private final JComboBox<String> databaseType = new JComboBox<>(new String[]{"MySQL", "MariaDB", "Postgres", "MSSQL"});
         private final JCheckBox includeReverseProxy = new JCheckBox("Include reverse proxy", false);
@@ -608,6 +636,9 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
             panel.add(dockerEnabled, c);
 
             c.gridy++;
+            panel.add(includeDebuggerPlugin, c);
+
+            c.gridy++;
             panel.add(includeDatabase, c);
 
             c.gridy++;
@@ -634,6 +665,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
 
             Runnable updateState = this::updateDynamicState;
             dockerEnabled.addActionListener(e -> updateState.run());
+            includeDebuggerPlugin.addActionListener(e -> updateState.run());
             includeDatabase.addActionListener(e -> updateState.run());
             includeReverseProxy.addActionListener(e -> updateState.run());
             updateDynamicState();
@@ -642,6 +674,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
         private void updateDynamicState()
         {
             boolean docker = dockerEnabled.isSelected();
+            includeDebuggerPlugin.setEnabled(docker);
             includeDatabase.setEnabled(docker);
             includeReverseProxy.setEnabled(docker);
 
@@ -693,6 +726,7 @@ public final class CFMLProjectGenerator implements DirectoryProjectGenerator<CFM
                     FileUtilRt.toSystemIndependentName(appNameField.getText().trim()).replace("/", "-").replace("\\", "-"),
                     String.valueOf(luceeVersion.getSelectedItem()),
                     dockerEnabled.isSelected(),
+                    dockerEnabled.isSelected() && includeDebuggerPlugin.isSelected(),
                     dockerEnabled.isSelected() && includeDatabase.isSelected(),
                     String.valueOf(databaseType.getSelectedItem()),
                     dockerEnabled.isSelected() && includeReverseProxy.isSelected(),
