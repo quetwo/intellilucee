@@ -8,6 +8,7 @@
 
 - Replaced the deprecated file-specific daemon restart call used to refresh profiling inlays.
 - Removed support for Lucee 6.2.x., since it is no longer supported.
+- Updated formatter options to include new items provided by CLIF.
 
 ### Added
 

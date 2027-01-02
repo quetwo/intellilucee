@@ -37,6 +37,14 @@ class CFMLFormatterApplicationConfigurable : BoundSearchableConfigurable("CFML F
                         .bindSelected(settings.state::selfCloseHtmlTags)
                 }
                 row {
+                    checkBox("Blank lines in blocks")
+                        .bindSelected(settings.state::blankLinesInBlocks)
+                }
+                row {
+                    checkBox("Indent switch case labels")
+                        .bindSelected(settings.state::switchCaseIndent)
+                }
+                row {
                     checkBox("Reject formatting results that change non-whitespace content")
                         .bindSelected(settings.state::rejectFormattingChangesToNonWhitespaceContent)
                 }
@@ -64,6 +72,11 @@ class CFMLFormatterApplicationConfigurable : BoundSearchableConfigurable("CFML F
                     intTextField(1..1000)
                         .columns(8)
                         .bindIntText(settings.state::numberOfAttributesPerLine)
+                }
+                row("Parameter break threshold") {
+                    intTextField(0..1000)
+                        .columns(8)
+                        .bindIntText(settings.state::paramBreakThreshold)
                 }
                 row("Line Width") {
                     intTextField(20..1000)
