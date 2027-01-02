@@ -1,15 +1,23 @@
 # IntelliLucee
 
-IntelliLucee is a plugin for IntelliJ Platform based IDEs (IntelliJ IDEA, WebStorm, PHPStorm, etc.)  It provides
+[![Downlaod IntelliLucee](https://plugins.jetbrains.com/static/versions/38471/jetbrains-simple.svg)](https://plugins.jetbrains.com/plugin/35485-lucee-cfml)
+[Download IntelliLucee](https://plugins.jetbrains.com/plugin/35485-lucee-cfml)
+
+![Downloads](https://img.shields.io/jetbrains/plugin/d/35485-lucee-cfml)
+
+IntelliLucee (Lucee CFML) is a plugin for IntelliJ Platform based IDEs (IntelliJ IDEA, WebStorm, PHPStorm, etc.)  It provides
 the IDE with the ability to process ColdFusion Markup Language based files used by Lucee, Adobe ColdFusion and 
 BoxLang. It provides modern IDE functionality using a combination of built-in code and functionality sourced from
-the [clif project](https://github.com/cfmleditor/clif) (formerly CFMLEditor-LSP).
+the [clif project](https://github.com/cfmleditor/clif).
 
 This plugin targets the "Community" or free version of IntelliJ and should have no dependencies on licensed features.
 Licensed features of the IDE may add additional tooling for the end user, such as AI support that may be useful.
 
 The project is written in a combination of Kotlin and Java.  It requires Gradle and the IntelliJ SDK to compile. 
-Downstream projects, like clif (formerly CFMLEditor-LSP) and TextMate grammar processor utilize other languages such as Go.
+Downstream projects, like clif and TextMate grammar processor utilize other languages such as Go.
+
+## Plugin Features and Usage
+[Check out the project Wiki for more information on how to use the plugin.](https://github.com/quetwo/intellilucee/wiki)
 
 ## Overview
 
@@ -73,7 +81,7 @@ The project includes GitHub issue templates:
 
 ## Useful links
 
-- [clif Project](https://github.com/cfmleditor/clif) (formerly CFMLEditor-LSP)
+- [clif Project](https://github.com/cfmleditor/clif)
 - [CFML-TreeSitter Project](https://github.com/cfmleditor/tree-sitter-cfml)
 - [Lucee Runtime Engine](https://lucee.org/)
 - [Foundeo CFDocs Project](https://github.com/foundeo/cfdocs)
